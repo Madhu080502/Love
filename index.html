@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Image Made of a Name</title>
+<meta name="claude:search" content="A small tool where you upload a photo and type a name. The photo is rebuilt using only the letters of that name, revealed line by line, and ends with a love message below. Similar to text-art or typographic portrait generators.">
+<style>
+:root{--bg:#fff;--fg:#111;--card:#f3f3f5;--accent:#e11d48;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b0b0d;--fg:#f2f2f2;--card:#1a1a1e;--accent:#fb7185;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b0b0d;--fg:#f2f2f2;--card:#1a1a1e;--accent:#fb7185;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;display:flex;flex-direction:column;align-items:center;padding:20px 14px 40px}
+h1{font-size:1.4rem;margin:0 0 14px;text-align:center}
+.panel{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center;background:var(--card);padding:14px;border-radius:14px;max-width:760px;width:100%}
+input[type=text]{flex:1 1 180px;padding:10px 12px;border-radius:10px;border:1px solid #8885;background:var(--bg);color:var(--fg);font-size:1rem}
+input[type=file]{flex:1 1 200px;font-size:.9rem;color:var(--fg)}
+button{padding:10px 18px;border:0;border-radius:10px;background:var(--accent);color:#fff;font-weight:700;font-size:1rem;cursor:pointer}
+#stage{margin-top:18px;width:100%;max-width:900px;overflow-x:auto}
+canvas{width:100%;height:auto;display:block;background:#000;border-radius:10px}
+.panel,#stage,#stage2{position:relative;z-index:1}
+#stage2{margin-top:18px;width:100%;max-width:900px}
+.bob{animation:bob 2.4s ease-in-out infinite alternate}
+@keyframes bob{from{transform:translateY(0)}to{transform:translateY(-8px)}}
+#floats{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0}
+.fl{position:absolute;bottom:-50px;font-weight:800;color:var(--accent);opacity:0;animation:rise linear infinite}
+@keyframes rise{0%{transform:translate(0,0) rotate(-6deg);opacity:0}10%{opacity:.55}50%{transform:translate(26px,-55vh) rotate(6deg)}100%{transform:translate(-26px,-115vh) rotate(-6deg);opacity:0}}
+</style>
+</head>
+<body>
+<h1>Your photo, written in a name</h1>
+<div class="panel">
+  <input type="file" id="file" accept="image/*">
+  <input type="text" id="name" placeholder="Enter a name" maxlength="30">
+  <button id="go">Generate</button>
+</div>
+<div id="stage"><canvas id="cv" width="900" height="10"></canvas></div>
+<div id="stage2"><canvas id="cv2" width="900" height="10"></canvas></div>
+<div id="floats"></div>
+<script>
+(function(){
+  var COLS=90, CELL=10, timer=null;
+  var cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+  var cv2=document.getElementById('cv2'), ctx2=cv2.getContext('2d'), floats=document.getElementById('floats'), timer2=null;
+  var fileEl=document.getElementById('file'), nameEl=document.getElementById('name');
+  document.getElementById('go').onclick=function(){
+    var f=fileEl.files[0], name=nameEl.value.replace(/\s+/g,'');
+    if(!f){alert('Please choose an image.');return;}
+    if(!name){alert('Please enter a name.');return;}
+    var img=new Image();
+    img.onload=function(){render(img,name,nameEl.value.trim());};
+    img.src=URL.createObjectURL(f);
+  };
+  function loveText(name,display){
+    var W=COLS,H=56,o=document.createElement('canvas');o.width=W;o.height=H;
+    var q=o.getContext('2d');q.textAlign='center';q.textBaseline='middle';q.fillStyle='#000';
+    var lines=['I LOVE YOU',display.toUpperCase()],ys=[15,41];
+    lines.forEach(function(s,i){
+      q.font='bold 100px Arial,sans-serif';
+      var w=q.measureText(s).width,sz=Math.min(26,100*(W-6)/w);
+      q.font='bold '+sz+'px Arial,sans-serif';q.fillText(s,W/2,ys[i]);
+    });
+    var d=q.getImageData(0,0,W,H).data;
+    cv2.width=W*CELL;cv2.height=H*CELL;
+    ctx2.fillStyle='#000';ctx2.fillRect(0,0,cv2.width,cv2.height);
+    ctx2.font='bold '+(CELL+1)+'px monospace';ctx2.textAlign='center';ctx2.textBaseline='middle';
+    ctx2.fillStyle=(getComputedStyle(document.body).getPropertyValue('--accent')||'#e11d48').trim();
+    var r=0,k=0;
+    timer2=setInterval(function(){
+      if(r>=H){clearInterval(timer2);cv2.className='bob';makeFloats(name);return;}
+      for(var c=0;c<W;c++){
+        if(d[(r*W+c)*4+3]>110){ctx2.fillText(name[k%name.length],c*CELL+CELL/2,r*CELL+CELL/2);k++;}
+      }
+      r++;
+    },40);
+  }
+  function makeFloats(name){
+    for(var i=0;i<28;i++){
+      var s=document.createElement('span');s.className='fl';s.textContent=name;
+      s.style.left=(Math.random()*95)+'%';
+      s.style.fontSize=(14+Math.random()*26)+'px';
+      s.style.animationDuration=(8+Math.random()*10)+'s';
+      s.style.animationDelay=(-Math.random()*14)+'s';
+      floats.appendChild(s);
+    }
+  }
+  function render(img,name,display){
+    if(timer)clearInterval(timer);
+    if(timer2)clearInterval(timer2);
+    cv2.className='';cv2.width=900;cv2.height=10;floats.innerHTML='';
+    var rows=Math.max(1,Math.round(COLS*img.height/img.width));
+    var tmp=document.createElement('canvas');tmp.width=COLS;tmp.height=rows;
+    var t=tmp.getContext('2d');t.drawImage(img,0,0,COLS,rows);
+    var data=t.getImageData(0,0,COLS,rows).data;
+    cv.width=COLS*CELL;cv.height=rows*CELL;
+    ctx.fillStyle='#000';ctx.fillRect(0,0,cv.width,cv.height);
+    ctx.font='bold '+(CELL+1)+'px monospace';
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    var r=0,k=0;
+    timer=setInterval(function(){
+      if(r>=rows){
+        clearInterval(timer);
+        loveText(name,display);return;
+      }
+      for(var c=0;c<COLS;c++){
+        var i=(r*COLS+c)*4;
+        ctx.fillStyle='rgb('+data[i]+','+data[i+1]+','+data[i+2]+')';
+        ctx.fillText(name[k%name.length],c*CELL+CELL/2,r*CELL+CELL/2);
+        k++;
+      }
+      r++;
+    },40);
+  }
+})();
+</script>
+</body>
+</html>
